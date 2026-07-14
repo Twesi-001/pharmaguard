@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>PharmaGuard Dashboard</title>
+<style>
+  body { font-family: Arial, sans-serif; background: #f4f6f8; margin: 0; padding: 30px; }
+  .card { background: white; border-radius: 10px; padding: 25px; max-width: 600px; margin: 0 auto 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+  h1 { color: #1a5f7a; text-align: center; }
+  .readings { display: flex; justify-content: space-around; margin: 20px 0; }
+  .reading { text-align: center; }
+  .reading .value { font-size: 2.2em; font-weight: bold; }
+  .status-normal { color: #2e7d32; }
+  .status-warning { color: #c62828; font-weight: bold; }
+  table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+  th, td { padding: 8px; text-align: center; border-bottom: 1px solid #eee; }
+  th { background: #1a5f7a; color: white; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>PHARMAGUARD DASHBOARD</h1>
+    <div class="readings">
+      <div class="reading">
+        <div>Temperature</div>
+        <div class="value" id="temp">--</div>
+      </div>
+      <div class="reading">
+        <div>Humidity</div>
+        <div class="value" id="humidity">--</div>
+      </div>
+      <div class="reading">
+        <div>Status</div>
+        <div class="value" id="status">--</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Recent Readings</h2>
+    <table>
+      <thead>
+        <tr><th>Time</th><th>Temperature</th><th>Humidity</th><th>Status</th></tr>
+      </thead>
+      <tbody id="history"></tbody>
+    </table>
+  </div>
+
+<script>
+async function fetchJson(url) {
+  const res = await fetch(url);
+  const text = await res.text();
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch (e) {
+    // The server sent back HTML (a Flask error page or a 404), not JSON.
+    throw new Error(`${url} returned non-JSON (status ${res.status}). Is app.py running and is MySQL reachable?`);
+  }
+  if (!res.ok) {
+    throw new Error(data.error || `${url} failed with status ${res.status}`);
+  }
+  return data;
+}
+
+async function refresh() {
+  try {
+    const latest = await fetchJson('/api/readings/latest');
+    document.getElementById('temp').textContent = (latest.temperature ?? '--') + ' C';
+    document.getElementById('humidity').textContent = (latest.humidity ?? '--') + ' %';
+    const statusEl = document.getElementById('status');
+    statusEl.textContent = latest.status ?? '--';
+    statusEl.className = 'value ' + (latest.status === 'WARNING' ? 'status-warning' : 'status-normal');
+
+    const history = await fetchJson('/api/readings/history');
+    const rows = history.map(r => `
+      <tr>
+        <td>${new Date(r.created_at).toLocaleTimeString()}</td>
+        <td>${r.temperature} C</td>
+        <td>${r.humidity} %</td>
+        <td class="${r.status === 'WARNING' ? 'status-warning' : 'status-normal'}">${r.status}</td>
+      </tr>`).join('');
+    document.getElementById('history').innerHTML = rows;
+  } catch (e) {
+    console.error('Failed to refresh dashboard', e);
+    document.getElementById('status').textContent = 'Error';
+    document.getElementById('status').className = 'value status-warning';
+    document.title = 'PharmaGuard - connection error';
+  }
+}
+refresh();
+setInterval(refresh, 4000);
+</script>
+</body>
+</html>
